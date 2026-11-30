@@ -58,9 +58,26 @@ static bool cli_cmd_has_arg(struct tcp_pcb *client, const char *cmd, const char 
 		char buf[200];
 		snprintf(buf, sizeof(buf), ERROR_NA, cmd);
 		cli_send_str(client, buf);
-		return false;          // geen argument
+		return false;          // no argument
 	}
-	return true;               // argument aanwezig
+	return true;               // argument
+}
+
+static bool parse_color(const char *arg, Color *out){
+	unsigned int r, g, b, a;
+
+	if (sscanf(arg, "%u %u %u %u", &r, &g, &b, &a) != 4){
+		return false;
+	}
+	if (r > 255 || g > 255 || b > 255 || a > 255){
+		return false;
+	}
+
+	out->r = r;
+	out->g = g;
+	out->b = b;
+	out->a = a;
+	return true;
 }
 
 static bool cli_process_command(struct tcp_pcb *client, char *command){
@@ -92,10 +109,20 @@ static bool cli_process_command(struct tcp_pcb *client, char *command){
 		LCD_txt_display(arg);
 	}
 	else if (strcmp(command, "color") == 0){
-		LCD_bg_set_color(struct Color color);
+		Struct Color bgColor;
+		if (!parse_color(arg, &bgColor)){
+			cli_send_str(client, "\r\n Usage: color <R> <G> <B> <A> (0-255)\r\n\r\n");
+			return false;
+		}
+		LCD_bg_set_color(struct Color bgColor);
 	}
 	else if (strcmp(command, "textColor") == 0){
-		LCD_txt_set_color(struct Color color);
+		Struct Color textColor;
+		if (!parse_color(arg, &textColor)){
+			cli_send_str(client, "\r\n Usage: color <R> <G> <B> <A> (0-255)\r\n\r\n");
+			return false;
+		}
+		LCD_txt_set_color(struct Color textColor);
 	}
 	else if (strcmp(command, "listImages") == 0){
 		fs_search_files(*.png);
