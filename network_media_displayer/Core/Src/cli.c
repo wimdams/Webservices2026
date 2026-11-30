@@ -63,7 +63,7 @@ static bool cli_cmd_has_arg(struct tcp_pcb *client, const char *cmd, const char 
 	return true;               // argument
 }
 
-static bool parse_color(const char *arg, Color *out){
+/*static bool parse_color(const char *arg, Color *out){
 	unsigned int r, g, b, a;
 
 	if (sscanf(arg, "%u %u %u %u", &r, &g, &b, &a) != 4){
@@ -78,7 +78,7 @@ static bool parse_color(const char *arg, Color *out){
 	out->b = b;
 	out->a = a;
 	return true;
-}
+}*/
 
 static bool cli_process_command(struct tcp_pcb *client, char *command){
 
