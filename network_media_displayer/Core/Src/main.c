@@ -140,7 +140,7 @@ int main(void)
   MX_LWIP_Init();
   MX_QUADSPI_Init();
   /* USER CODE BEGIN 2 */
-  enable_modbus_server();
+  modbus_server_init();
 
   /* USER CODE END 2 */
 
