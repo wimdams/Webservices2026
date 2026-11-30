@@ -194,7 +194,7 @@ SECTIONS
     . = ALIGN(8);
   } >RAM
 
-  .ExtQSPIFlashSection : { *(.ExtQSPIFlashSection) } >QSPI
+  .ExtQSPIFlashSection : { KEEP(*(.ExtQSPIFlashSection)) } >QSPI
 
   /* Remove information from the standard libraries */
   /DISCARD/ :

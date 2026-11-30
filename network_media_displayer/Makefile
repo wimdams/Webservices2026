@@ -39,6 +39,8 @@ C_SOURCES =  \
 Core/Src/main.c \
 Core/Src/filesystem.c \
 Core/Src/stm32f7xx_it.c \
+Core/Src/fs.c \
+Core/Src/stm32746g_discovery_qspi.c \
 Core/Src/stm32f7xx_hal_msp.c \
 LWIP/App/lwip.c \
 LWIP/Target/ethernetif.c \

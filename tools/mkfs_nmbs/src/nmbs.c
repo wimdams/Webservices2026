@@ -168,7 +168,7 @@ int main(int argc, char *argv[]) {
     }
 
     fprintf(out, "\n};\n\n");
-    fprintf(out, "fs_image_size = %zu;\n", total_image_size);
+    fprintf(out, "const size_t fs_image_size = %zu;\n", total_image_size);
 
     fclose(out);
     free(image);

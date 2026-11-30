@@ -1,3 +1,5 @@
+#include <stdint.h>
 #include <stddef.h>
 
-const size_t fs_image_size;
+extern const uint8_t fs_image[];
+extern const size_t fs_image_size;
