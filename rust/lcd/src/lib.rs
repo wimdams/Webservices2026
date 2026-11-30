@@ -10,11 +10,12 @@ use cortex_m::interrupt::{self, Mutex};
 mod bliss;
 mod dma2d;
 mod framebuffer;
+mod smiile;
 mod state;
 mod text;
 
 use framebuffer::Framebuffer;
-use state::{BlissState, ImageState, LcdState};
+use state::{BlissState, ImageState, LcdState, MediaState, SmiileState};
 use state::{DIRTY_ALL, DIRTY_MEDIA, DIRTY_TEXT};
 
 const LCD_WIDTH: usize = 480;
@@ -73,18 +74,32 @@ fn with_state<R>(f: impl FnOnce(&mut LcdState) -> R) -> R {
 fn redraw_media(fb: &mut Framebuffer, state: &LcdState) {
     fb.fill_rect(0, 0, DIVIDER_X, LCD_HEIGHT, state.background_color);
 
-    if let Some(image) = state.image {
-        unsafe {
+    match state.media {
+        MediaState::None => {}
+
+        MediaState::Image(image) => unsafe {
             fb.draw_image(image.address as *const u16, image.width, image.height);
+        },
+
+        MediaState::Bliss(model_state) => {
+            let data = unsafe {
+                core::slice::from_raw_parts(model_state.address as *const u8, model_state.len)
+            };
+
+            let model = unsafe { bliss::Bliss::from_validated(data) };
+
+            bliss::render(fb, &model, model_state.angle, state.text_color);
         }
-    } else if let Some(model_state) = state.bliss {
-        let data = unsafe {
-            core::slice::from_raw_parts(model_state.address as *const u8, model_state.len)
-        };
 
-        let model = unsafe { bliss::Bliss::from_validated(data) };
+        MediaState::Smiile(animation) => {
+            let data = unsafe {
+                core::slice::from_raw_parts(animation.address as *const u8, animation.len)
+            };
 
-        bliss::render(fb, &model, model_state.angle, state.text_color);
+            let decoder = unsafe { smiile::Smiile::from_validated(data, animation.info) };
+
+            smiile::render(fb, &decoder, animation.frame);
+        }
     }
 
     fb.fill_rect(DIVIDER_X, 0, DIVIDER_WIDTH, LCD_HEIGHT, 0x0000);
@@ -278,8 +293,7 @@ pub unsafe extern "C" fn LCD_img_display_raw(data: *const u16, width: u16, heigh
 
     if data.is_null() {
         with_state(|state| {
-            state.image = None;
-            state.bliss = None;
+            state.media = MediaState::None;
             state.invalidate(DIRTY_MEDIA);
         });
 
@@ -293,13 +307,12 @@ pub unsafe extern "C" fn LCD_img_display_raw(data: *const u16, width: u16, heigh
     }
 
     with_state(|state| {
-        state.image = Some(ImageState {
+        state.media = MediaState::Image(ImageState {
             address: data as usize,
             width,
             height,
         });
 
-        state.bliss = None;
         state.invalidate(DIRTY_MEDIA);
     });
 
@@ -320,10 +333,55 @@ pub extern "C" fn LCD_bliss_display(_filename: *const c_char) -> u8 {
 
 /// # Safety
 /// data must point to len readable bytes that remain
+/// valid and unchanged until the animation is replaced.
+/// The data must not overlap framebuffer memory.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn LCD_smiile_display_raw(data: *const u8, len: u32) -> u8 {
+    if data.is_null() || len == 0 || len as usize > isize::MAX as usize {
+        return 1;
+    }
+
+    let bytes = unsafe { core::slice::from_raw_parts(data, len as usize) };
+
+    let animation = match smiile::Smiile::parse(bytes) {
+        Ok(animation) => animation,
+
+        Err(error) => {
+            unsafe {
+                LCD_txt_display(error.message().as_ptr());
+            }
+
+            return 1;
+        }
+    };
+
+    if animation.info.width > DIVIDER_X + 1 || animation.info.height > LCD_HEIGHT {
+        return 1;
+    }
+
+    with_state(|state| {
+        state.media = MediaState::Smiile(SmiileState {
+            address: data as usize,
+            len: len as usize,
+            info: animation.info,
+            frame: 0,
+            elapsed_ms: 0,
+        });
+
+        state.invalidate(DIRTY_MEDIA);
+    });
+
+    redraw_back();
+
+    0
+}
+
+/// # Safety
+/// data must point to len readable bytes that remain
 /// valid and unchanged until the model is replaced.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn LCD_bliss_display_raw(data: *const u8, len: u32) -> u8 {
-    if data.is_null() || len == 0 {
+    if data.is_null() || len == 0 || len as usize > isize::MAX as usize {
         return 1;
     }
 
@@ -334,9 +392,7 @@ pub unsafe extern "C" fn LCD_bliss_display_raw(data: *const u8, len: u32) -> u8 
     }
 
     with_state(|state| {
-        state.image = None;
-
-        state.bliss = Some(BlissState {
+        state.media = MediaState::Bliss(BlissState {
             address: data as usize,
             len: len as usize,
             angle: 0.0,
@@ -350,26 +406,74 @@ pub unsafe extern "C" fn LCD_bliss_display_raw(data: *const u8, len: u32) -> u8 
     0
 }
 
+fn bliss_tick(model: &mut BlissState, elapsed_ms: u32) -> bool {
+    if elapsed_ms == 0 {
+        return false;
+    }
+
+    model.angle += elapsed_ms as f32 * 0.0004;
+    model.angle %= core::f32::consts::TAU;
+
+    true
+}
+
+fn smiile_tick(animation: &mut SmiileState, elapsed_ms: u32) -> bool {
+    if elapsed_ms == 0 {
+        return false;
+    }
+
+    let data =
+        unsafe { core::slice::from_raw_parts(animation.address as *const u8, animation.len) };
+
+    let decoder = unsafe { smiile::Smiile::from_validated(data, animation.info) };
+
+    let previous_frame = animation.frame;
+
+    let mut elapsed = animation.elapsed_ms as u64 + elapsed_ms as u64;
+
+    elapsed %= animation.info.duration_ms;
+
+    loop {
+        let delay = decoder.frame_delay(animation.frame).unwrap_or(1) as u64;
+
+        if elapsed < delay {
+            break;
+        }
+
+        elapsed -= delay;
+
+        animation.frame = (animation.frame + 1) % animation.info.frame_count;
+    }
+
+    animation.elapsed_ms = elapsed as u32;
+
+    animation.frame != previous_frame
+}
+
 #[unsafe(no_mangle)]
-pub extern "C" fn LCD_bliss_tick(elapsed_ms: u32) {
+pub extern "C" fn LCD_media_tick(elapsed_ms: u32) {
     if elapsed_ms == 0 {
         return;
     }
 
-    let changed = with_state(|state| {
-        let Some(model) = state.bliss.as_mut() else {
-            return false;
-        };
+    let mut media = with_state(|state| state.media);
 
-        model.angle += elapsed_ms as f32 * 0.0004;
+    let changed = match &mut media {
+        MediaState::Bliss(model) => bliss_tick(model, elapsed_ms),
 
-        if model.angle >= core::f32::consts::TAU {
-            model.angle %= core::f32::consts::TAU;
+        MediaState::Smiile(animation) => smiile_tick(animation, elapsed_ms),
+
+        MediaState::None | MediaState::Image(_) => {
+            return;
         }
+    };
 
-        state.invalidate(DIRTY_MEDIA);
+    with_state(|state| {
+        state.media = media;
 
-        true
+        if changed {
+            state.invalidate(DIRTY_MEDIA);
+        }
     });
 
     if changed {

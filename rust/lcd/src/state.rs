@@ -1,3 +1,5 @@
+use crate::{smiile::SmiileInfo, state::MediaState::None};
+
 pub const TEXT_CAPACITY: usize = 1024;
 
 pub const DIRTY_MEDIA: u8 = 1 << 0;
@@ -13,8 +15,7 @@ pub struct LcdState {
     pub text_color: u16,
     pub text: [u8; TEXT_CAPACITY],
     pub text_len: usize,
-    pub image: Option<ImageState>,
-    pub bliss: Option<BlissState>,
+    pub media: MediaState,
 }
 
 #[derive(Clone, Copy)]
@@ -31,6 +32,25 @@ pub struct BlissState {
     pub angle: f32,
 }
 
+#[derive(Clone, Copy)]
+pub struct SmiileState {
+    pub address: usize,
+    pub len: usize,
+
+    pub info: SmiileInfo,
+
+    pub frame: usize,
+    pub elapsed_ms: u32,
+}
+
+#[derive(Clone, Copy)]
+pub enum MediaState {
+    None,
+    Image(ImageState),
+    Bliss(BlissState),
+    Smiile(SmiileState),
+}
+
 impl LcdState {
     pub const fn new() -> Self {
         Self {
@@ -40,8 +60,7 @@ impl LcdState {
             text_color: 0x0000,
             text: [0; TEXT_CAPACITY],
             text_len: 0,
-            image: None,
-            bliss: None,
+            media: None,
         }
     }
 

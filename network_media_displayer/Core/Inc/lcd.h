@@ -55,6 +55,11 @@ lcd_err_t LCD_bliss_display_raw(
     uint32_t len
 );
 
-void LCD_bliss_tick(uint32_t elapsed_ms);
+lcd_err_t LCD_smiile_display_raw(
+    const uint8_t *data,
+    uint32_t len
+);
+
+void LCD_media_tick(uint32_t elapsed_ms);
 
 #endif
