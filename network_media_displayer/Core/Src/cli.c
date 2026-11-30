@@ -11,6 +11,8 @@
 struct tcp_pcb *server;
 ip_addr_t serverIp;
 
+#define RGBA 0
+
 #define CLI_BUFFER_SIZE 128
 static char cli_buffer[CLI_BUFFER_SIZE];
 static uint16_t cli_index = 0;
@@ -24,7 +26,7 @@ static const char WELCOME[] =
 static const char HELP[] =
 		"  \r\n--------- These are all the commands that you can use: ---------\r\n"
 		"  help                 Shows this list\r\n"
-		"  text <text>         Displays text on LCD\r\n"
+		"  text <text>          Displays text on LCD\r\n"
 		"  color <color>        Sets background color of the LCD (RGBA format)\r\n"
 		"  textColor <color>    Sets the text color of the LCD (RGBA format)\r\n"
 		"  listImages           Shows all available images\r\n"
@@ -63,10 +65,12 @@ static bool cli_cmd_has_arg(struct tcp_pcb *client, const char *cmd, const char 
 	return true;               // argument
 }
 
-/*static bool parse_color(const char *arg, Color *out){
+static bool parse_color(const char *arg, Color *out){
+	char extra;
+#if RGBA
 	unsigned int r, g, b, a;
 
-	if (sscanf(arg, "%u %u %u %u", &r, &g, &b, &a) != 4){
+	if (sscanf(arg, "%u %u %u %u %c", &r, &g, &b, &a, &extra) != 4){
 		return false;
 	}
 	if (r > 255 || g > 255 || b > 255 || a > 255){
@@ -77,8 +81,23 @@ static bool cli_cmd_has_arg(struct tcp_pcb *client, const char *cmd, const char 
 	out->g = g;
 	out->b = b;
 	out->a = a;
+
+#else
+	unsigned int r, g, b;
+
+	if (sscanf(arg, "%u %u %u %c", &r, &g, &b, &extra) != 3){
+		return false;
+	}
+	if (r > 255 || g > 255 || b > 255){
+		return false;
+	}
+
+	out->r = r;
+	out->g = g;
+	out->b = b;
 	return true;
-}*/
+#endif
+}
 
 static bool cli_process_command(struct tcp_pcb *client, char *command){
 
@@ -104,26 +123,34 @@ static bool cli_process_command(struct tcp_pcb *client, char *command){
 
 	if (strcmp(command, "help") == 0){
 		cli_send_str(client, HELP);
-	}/*
+	}
 	else if (strcmp(command, "text") == 0){
 		LCD_txt_display(arg);
 	}
 	else if (strcmp(command, "color") == 0){
-		Struct Color bgColor;
+		Color bgColor;
 		if (!parse_color(arg, &bgColor)){
-			cli_send_str(client, "\r\n Usage: color <R> <G> <B> <A> (0-255)\r\n\r\n");
+			#if RGBA
+				cli_send_str(client, "\r\n Usage: color <R> <G> <B> <A> (0-255)\r\n\r\n");
+			#else
+				cli_send_str(client, "\r\n Usage: color <R> <G> <B> (0-255)\r\n\r\n");
+			#endif
 			return false;
 		}
-		LCD_bg_set_color(struct Color bgColor);
+		LCD_bg_set_color(bgColor);
 	}
 	else if (strcmp(command, "textColor") == 0){
-		Struct Color textColor;
+		Color textColor;
 		if (!parse_color(arg, &textColor)){
-			cli_send_str(client, "\r\n Usage: color <R> <G> <B> <A> (0-255)\r\n\r\n");
+			#if RGBA
+				cli_send_str(client, "\r\n Usage: color <R> <G> <B> <A> (0-255)\r\n\r\n");
+			#else
+				cli_send_str(client, "\r\n Usage: color <R> <G> <B> (0-255)\r\n\r\n");
+			#endif
 			return false;
 		}
-		LCD_txt_set_color(struct Color textColor);
-	}
+		LCD_txt_set_color(textColor);
+	}/*
 	else if (strcmp(command, "listImages") == 0){
 		fs_search_files(*.png);
 	}
@@ -131,7 +158,7 @@ static bool cli_process_command(struct tcp_pcb *client, char *command){
 		fs_search_files(*.mp3);
 	}
 	else if (strcmp(command, "setImage") == 0){
-		LCD_img_display(char* filename);
+		LCD_img_display(arg);
 	}
 	else if (strcmp(command, "playAudio") == 0){
 

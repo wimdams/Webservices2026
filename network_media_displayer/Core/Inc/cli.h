@@ -14,6 +14,9 @@
 #include <string.h>
 #include <stdbool.h>
 
+#include "lcd.h"
+#include "lcd_bl.h"
+
 #define CLI_PORT 23
 
 void cli_init(void);
