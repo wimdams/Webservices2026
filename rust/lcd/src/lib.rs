@@ -391,8 +391,6 @@ fn swap_buffers(state: &mut LcdState) {
 
         while LTDC_SRCR.read_volatile() & LTDC_VBR != 0 {
             if timeout == 0 {
-                debug_print(c"VBlank timeout\r\n".as_ptr());
-
                 return;
             }
 
