@@ -22,7 +22,9 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "stm32746g_discovery_qspi.h"
+#include "filesystem.h"
+#include "fs.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -70,7 +72,15 @@ static void MX_QUADSPI_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-
+int _write(int file, char *ptr, int len) {
+	for(int i = 0; i < len; i++){
+		if(ptr[i]=='\n'){
+			HAL_UART_Transmit(&huart1, (uint8_t*)"\r", 1, HAL_MAX_DELAY);
+		}
+		HAL_UART_Transmit(&huart1, (uint8_t*)&ptr[i], 1, HAL_MAX_DELAY);
+	}
+    return len;
+}
 /* USER CODE END 0 */
 
 /**
@@ -109,6 +119,19 @@ int main(void)
   MX_LWIP_Init();
   MX_QUADSPI_Init();
   /* USER CODE BEGIN 2 */
+  /*QSPI & FILESYSTEM INIT*/
+  BSP_QSPI_Init();
+  BSP_QSPI_MemoryMappedMode();
+  WRITE_REG(QUADSPI->LPTR, 0xFFF);
+  int amount = fs_init((uint8_t*)0x90000000, fs_image_size); 
+  printf("[DEBUG]: there are %d files inside of the filesystem.\n", amount);
+  printf("[info]: checking metadata\n");
+  file_ID *query = fs_search_files("metadata");
+  if(query[0] == NULL){
+		printf("[ERROR]: Filesystem does not contain metadata file.\n");
+		while(1);
+  }
+  printf("metadata: %.*s\n", (int)query[0]->file_size, (char*)query[0]->file_startaddr);
 
   /* USER CODE END 2 */
 
