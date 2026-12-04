@@ -41,6 +41,8 @@ pub struct SmiileState {
 
     pub frame: usize,
     pub elapsed_ms: u32,
+
+    pub hardware_clut: bool,
 }
 
 #[derive(Clone, Copy)]

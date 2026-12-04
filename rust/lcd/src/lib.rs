@@ -9,11 +9,13 @@ use cortex_m::interrupt::{self, Mutex};
 
 mod bliss;
 mod dma2d;
+mod filesystem;
 mod framebuffer;
 mod smiile;
 mod state;
 mod text;
 
+use filesystem::File;
 use framebuffer::Framebuffer;
 use state::{BlissState, ImageState, LcdState, MediaState, SmiileState};
 use state::{DIRTY_ALL, DIRTY_MEDIA, DIRTY_TEXT};
@@ -98,7 +100,7 @@ fn redraw_media(fb: &mut Framebuffer, state: &LcdState) {
 
             let decoder = unsafe { smiile::Smiile::from_validated(data, animation.info) };
 
-            smiile::render(fb, &decoder, animation.frame);
+            smiile::render(fb, &decoder, animation.frame, animation.hardware_clut);
         }
     }
 
@@ -302,7 +304,7 @@ pub unsafe extern "C" fn LCD_img_display_raw(data: *const u16, width: u16, heigh
         return 0;
     }
 
-    if width == 0 || height == 0 || width > LCD_WIDTH / 2 || height > LCD_HEIGHT {
+    if width == 0 || height == 0 || width > DIVIDER_X || height > LCD_HEIGHT {
         return 1;
     }
 
@@ -322,13 +324,49 @@ pub unsafe extern "C" fn LCD_img_display_raw(data: *const u16, width: u16, heigh
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn LCD_smiile_display(_filename: *const c_char) -> u8 {
-    1 // TODO
+pub unsafe extern "C" fn LCD_smiile_display(filename: *const c_char) -> u8 {
+    if filename.is_null() {
+        return 1;
+    }
+
+    let filename = unsafe { CStr::from_ptr(filename) };
+
+    let file = match File::find(filename) {
+        Ok(file) => file,
+
+        Err(_) => {
+            unsafe {
+                LCD_txt_display(c"SMIILE: File lookup failed".as_ptr());
+            }
+
+            return 1;
+        }
+    };
+
+    unsafe { LCD_smiile_display_raw(file.address, file.len) }
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn LCD_bliss_display(_filename: *const c_char) -> u8 {
-    1 // TODO
+pub unsafe extern "C" fn LCD_bliss_display(filename: *const c_char) -> u8 {
+    if filename.is_null() {
+        return 1;
+    }
+
+    let filename = unsafe { CStr::from_ptr(filename) };
+
+    let file = match File::find(filename) {
+        Ok(file) => file,
+
+        Err(_) => {
+            unsafe {
+                LCD_txt_display(c"BLISS: File lookup failed".as_ptr());
+            }
+
+            return 1;
+        }
+    };
+
+    unsafe { LCD_bliss_display_raw(file.address, file.len) }
 }
 
 /// # Safety
@@ -355,9 +393,15 @@ pub unsafe extern "C" fn LCD_smiile_display_raw(data: *const u8, len: u32) -> u8
         }
     };
 
-    if animation.info.width > DIVIDER_X + 1 || animation.info.height > LCD_HEIGHT {
+    if animation.info.width > DIVIDER_X || animation.info.height > LCD_HEIGHT {
+        unsafe {
+            LCD_txt_display(c"SMIILE: Animation too large".as_ptr());
+        }
+
         return 1;
     }
+
+    let hardware_clut = animation.prepare_clut();
 
     with_state(|state| {
         state.media = MediaState::Smiile(SmiileState {
@@ -366,6 +410,7 @@ pub unsafe extern "C" fn LCD_smiile_display_raw(data: *const u8, len: u32) -> u8
             info: animation.info,
             frame: 0,
             elapsed_ms: 0,
+            hardware_clut,
         });
 
         state.invalidate(DIRTY_MEDIA);

@@ -1,7 +1,4 @@
-use crate::{
-    framebuffer::Framebuffer,
-    smiile::SmiileError::{InvalidDimensions, InvalidEncoding, InvalidFrameCount, InvalidHeader},
-};
+use crate::{dma2d, framebuffer::Framebuffer};
 
 const HEADER_SIZE: usize = 20;
 
@@ -251,9 +248,21 @@ impl<'a> Smiile<'a> {
 
         Ok(())
     }
+
+    pub(crate) fn prepare_clut(&self) -> bool {
+        if !matches!(self.info.encoding, Encoding::Lut8) {
+            return false;
+        }
+
+        unsafe {
+            dma2d::load_clut(self.info.lut_len, |index| {
+                self.lut_color(index).unwrap_or(0)
+            })
+        }
+    }
 }
 
-pub fn render(fb: &mut Framebuffer, smiile: &Smiile, frame: usize) {
+pub fn render(fb: &mut Framebuffer, smiile: &Smiile, frame: usize, hardware_clut: bool) {
     let Some(pixels) = smiile.frame_data(frame) else {
         return;
     };
@@ -263,18 +272,31 @@ pub fn render(fb: &mut Framebuffer, smiile: &Smiile, frame: usize) {
 
     match smiile.info.encoding {
         Encoding::Rgb565 => {
-            for y in 0..height {
-                for x in 0..width {
-                    let offset = (y * width + x) * 2;
+            if pixels.as_ptr() as usize & 1 == 0 {
+                unsafe {
+                    fb.draw_image(pixels.as_ptr().cast::<u16>(), width, height);
+                }
+            } else {
+                for (y, row) in pixels.chunks_exact(width * 2).enumerate() {
+                    for (x, bytes) in row.chunks_exact(2).enumerate() {
+                        let color = u16::from_le_bytes([bytes[0], bytes[1]]);
 
-                    let color = u16::from_le_bytes([pixels[offset], pixels[offset + 1]]);
-
-                    fb.set_pixel(x, y, color);
+                        fb.set_pixel(x, y, color);
+                    }
                 }
             }
         }
 
         Encoding::Lut8 => {
+            if hardware_clut {
+                let success =
+                    unsafe { fb.draw_indexed_image(pixels, width, height, smiile.info.lut_len) };
+
+                if success {
+                    return;
+                }
+            }
+
             for y in 0..height {
                 for x in 0..width {
                     let index = pixels[y * width + x] as usize;

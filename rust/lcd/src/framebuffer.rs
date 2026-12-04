@@ -117,12 +117,63 @@ impl Framebuffer {
     /// `data` must point to at least width * height readable u16
     /// pixels, and must not alias framebuffer memory being written.
     pub unsafe fn draw_image(&mut self, data: *const u16, width: usize, height: usize) {
-        for y in 0..height {
-            for x in 0..width {
-                let color = unsafe { data.add(y * width + x).read() };
+        let copy_width = width.min(self.width);
+        let copy_height = height.min(self.height);
 
-                self.set_pixel(x, y, color);
+        if copy_width == 0 || copy_height == 0 {
+            return;
+        }
+
+        if copy_width * copy_height >= 128 {
+            let success = unsafe {
+                dma2d::copy_rgb565(data, self.ptr, width, self.width, copy_width, copy_height)
+            };
+
+            if success {
+                return;
             }
+        }
+
+        for y in 0..copy_height {
+            unsafe {
+                let src = data.add(y * width);
+                let dst = self.ptr.add(y * self.width);
+
+                for x in 0..copy_width {
+                    dst.add(x).write_volatile(src.add(x).read());
+                }
+            }
+        }
+    }
+
+    /// # Safety
+    /// The correct hardware CLUT must be loaded.
+    /// All indices must be valid for that CLUT.
+    /// Source and destination must be DMA-accessible.
+    /// Source and destination must not overlap.
+    pub unsafe fn draw_indexed_image(
+        &mut self,
+        pixels: &[u8],
+        width: usize,
+        height: usize,
+        lut_len: usize,
+    ) -> bool {
+        if width > self.width
+            || height > self.height
+            || width.checked_mul(height) != Some(pixels.len())
+        {
+            return false;
+        }
+
+        unsafe {
+            dma2d::copy_lut8(
+                pixels.as_ptr(),
+                self.ptr,
+                self.width,
+                width,
+                height,
+                lut_len,
+            )
         }
     }
 }
