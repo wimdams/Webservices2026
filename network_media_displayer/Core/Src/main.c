@@ -25,7 +25,6 @@
 #include "lcd.h"
 #include "lcd_bl.h"
 #include "sdram.h"
-#include "cat_smiile.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -122,14 +121,6 @@ int main(void)
   LCD_BL_Enable();
 
   LCD_init();
-
-  if (LCD_smiile_display_raw(
-          cat_smiile,
-          cat_smiile_len
-      ) == 0)
-  {
-      LCD_txt_display("SMIILE loaded successfully");
-  }
 
   uint32_t last_tick = HAL_GetTick();
   /* USER CODE END 2 */
