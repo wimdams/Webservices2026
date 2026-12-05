@@ -67,13 +67,13 @@ static void modbus_process_registers(uint16_t start_addr, uint16_t reg_count) {
 		uint8_t bg_r = (uint8_t)(modbus_regs[1] & 0xFF);
 		uint8_t bg_g = (uint8_t)(modbus_regs[2] & 0xFF);
 		uint8_t bg_b = (uint8_t)(modbus_regs[3] & 0xFF);
-		printf("Action -> Background RGB: (%u, %u, %u)\r\n", bg_r, bg_g, bg_b);
+		printf("[Modbus] Action -> Background RGB: (%u, %u, %u)\r\n", bg_r, bg_g, bg_b);
 
 		// Pack RGB values into the LCD Color struct and update the background color
 		Color bg_color = { bg_r, bg_g, bg_b };
 		lcd_err_t lcd_err = LCD_bg_set_color(bg_color);
 		if (lcd_err != 0) {
-			printf("Error: LCD_bg_set_color failed (%u)\r\n", lcd_err);
+			printf("[Modbus] Error: LCD_bg_set_color failed (%u)\r\n", lcd_err);
 		}
 	}
 
@@ -83,20 +83,20 @@ static void modbus_process_registers(uint16_t start_addr, uint16_t reg_count) {
 		uint8_t txt_r = (uint8_t)(modbus_regs[4] & 0xFF);
 		uint8_t txt_g = (uint8_t)(modbus_regs[5] & 0xFF);
 		uint8_t txt_b = (uint8_t)(modbus_regs[6] & 0xFF);
-		printf("Action -> Text RGB: (%u, %u, %u)\r\n", txt_r, txt_g, txt_b);
+		printf("[Modbus] Action -> Text RGB: (%u, %u, %u)\r\n", txt_r, txt_g, txt_b);
 
 		// Pack RGB values into the LCD Color struct and update the text color
 		Color txt_color = { txt_r, txt_g, txt_b };
 		lcd_err_t lcd_err = LCD_txt_set_color(txt_color);
 		if (lcd_err != 0) {
-			printf("Error: LCD_txt_set_color failed (%u)\r\n", lcd_err);
+			printf("[Modbus] Error: LCD_txt_set_color failed (%u)\r\n", lcd_err);
 		}
 	}
 
 	// Reg 07: Image number
 	if (start_addr <= 7 && end_addr >= 7) {
 		uint16_t img_nr = modbus_regs[7];
-		printf("Action -> Select image #%u\r\n", img_nr);
+		printf("[Modbus] Action -> Select image #%u\r\n", img_nr);
 
 		// Retrieve a NULL-terminated list of all files in the filesystem
 		file_ID *files = fs_search_files("*");
@@ -133,7 +133,7 @@ static void modbus_process_registers(uint16_t start_addr, uint16_t reg_count) {
 
 			// Display the selected file using the matching LCD API function
 			if (selected_file != NULL) {
-				printf("Action -> Display file: %s\r\n", selected_fname);
+				printf("[Modbus] Action -> Display file: %s\r\n", selected_fname);
 				lcd_err_t lcd_err = 0;
 
 				if (strcmp(selected_ext, ".smiile") == 0) {
@@ -147,28 +147,28 @@ static void modbus_process_registers(uint16_t start_addr, uint16_t reg_count) {
 						const uint16_t *raw_data = (const uint16_t *)fs_get_file_addr(selected_file);
 						lcd_err = LCD_img_display_raw(raw_data, LCD_WIDTH, LCD_HEIGHT);
 					} else {
-						printf("Error: raw image size mismatch (%lu bytes)\r\n", (unsigned long)fsize);
+						printf("[Modbus] Error: raw image size mismatch (%lu bytes)\r\n", (unsigned long)fsize);
 					}
 				}
 
 				if (lcd_err != 0) {
-					printf("Error: LCD display failed (%u)\r\n", lcd_err);
+					printf("[Modbus] Error: LCD display failed (%u)\r\n", lcd_err);
 				}
 			} else {
-				printf("Error: image #%u not found (total=%u)\r\n", img_nr, match_count);
+				printf("[Modbus] Error: image #%u not found (total=%u)\r\n", img_nr, match_count);
 			}
 
 			// Mandatory: free the heap-allocated file list returned by fs_search_files()
 			free(files);
 		} else {
-			printf("Error: fs_search_files returned NULL\r\n");
+			printf("[Modbus] Error: fs_search_files returned NULL\r\n");
 		}
 	}
 
 	// Reg 08: Audio number (Audio API is not implemented in this project)
 	if (start_addr <= 8 && end_addr >= 8) {
 		uint16_t audio_nr = modbus_regs[8];
-		printf("Action -> Select audio #%u (Audio API not implemented)\r\n", audio_nr);
+		printf("[Modbus] Action -> Select audio #%u (Audio API not implemented)\r\n", audio_nr);
 	}
 
 	// Reg 09 - 208: ASCII text ('\0'-terminated)
@@ -192,11 +192,11 @@ static void modbus_process_registers(uint16_t start_addr, uint16_t reg_count) {
 		// Safety guarantee: ensure the string is always null-terminated
 		text_buf[200] = '\0';
 
-		printf("Action -> Display text: \"%s\"\r\n", text_buf);
+		printf("[Modbus] Action -> Display text: \"%s\"\r\n", text_buf);
 		// Render the text string onto the LCD
 		lcd_err_t lcd_err = LCD_txt_display(text_buf);
 		if (lcd_err != 0) {
-			printf("Error: LCD_txt_display failed (%u)\r\n", lcd_err);
+			printf("[Modbus] Error: LCD_txt_display failed (%u)\r\n", lcd_err);
 		}
 	}
 }
@@ -212,7 +212,7 @@ static err_t modbus_recv(void *arg, struct tcp_pcb *tpcb, struct pbuf *p, err_t 
 
 	// In LwIP, p == NULL indicates that the remote client has closed the TCP connection
 	if (p == NULL) {
-		printf("Info: client closed the connection\r\n");
+		printf("[Modbus] Info: client closed the connection\r\n");
 		// Detach the receive callback before closing the PCB
 		tcp_recv(tpcb, NULL);
 		tcp_close(tpcb);
@@ -222,7 +222,7 @@ static err_t modbus_recv(void *arg, struct tcp_pcb *tpcb, struct pbuf *p, err_t 
 	// If the incoming payload exceeds our 300-byte buffer, log an error,
 	// inform LwIP that the bytes were processed (to update the TCP window), and free the pbuf
 	if (p->tot_len > 300) {
-		printf("Error: received too much data (%u bytes, max 300)\r\n", (unsigned int)p->tot_len);
+		printf("[Modbus] Error: received too much data (%u bytes, max 300)\r\n", (unsigned int)p->tot_len);
 
 		tcp_recved(tpcb, p->tot_len);
 		pbuf_free(p);
@@ -244,9 +244,9 @@ static err_t modbus_recv(void *arg, struct tcp_pcb *tpcb, struct pbuf *p, err_t 
 	pbuf_free(p);
 
 	// Print the raw incoming Modbus TCP bytes in hexadecimal for debugging
-	printf("Received (%u bytes): ", (unsigned int)len);
+	printf("[Modbus] Received (%u bytes): ", (unsigned int)len);
 	for (int i = 0; i < len; i++) {
-		printf("%02X ", rx_buf[i]);
+		printf("[Modbus] %02X ", rx_buf[i]);
 	}
 	printf("\r\n");
 
@@ -254,14 +254,14 @@ static err_t modbus_recv(void *arg, struct tcp_pcb *tpcb, struct pbuf *p, err_t 
 	// and check that the Protocol ID (bytes 2..3) is 0x0000 (Modbus protocol)
 	if (len < 8 || rx_buf[2] != 0x00 || rx_buf[3] != 0x00) {
 		// Log malformed or non-Modbus packet and ignore frame (pbuf is already freed)
-		printf("Error: invalid Modbus TCP frame\r\n");
+		printf("[Modbus] Error: invalid Modbus TCP frame\r\n");
 		return ERR_OK;
 	}
 
 	// Verify the MBAP Length field (bytes 4..5) according to the Modbus TCP specification
 	uint16_t mbap_len = ((uint16_t)rx_buf[4] << 8) | rx_buf[5];
 	if (mbap_len < 2 || (uint32_t)len < ((uint32_t)6 + mbap_len)) {
-		printf("Error: invalid MBAP length (%u, received %u)\r\n", mbap_len, len);
+		printf("[Modbus] Error: invalid MBAP length (%u, received %u)\r\n", mbap_len, len);
 		return ERR_OK;
 	}
 
@@ -270,7 +270,7 @@ static err_t modbus_recv(void *arg, struct tcp_pcb *tpcb, struct pbuf *p, err_t 
 
 	// Only Function Code 0x10 (Write Multiple Registers) is implemented for this server
 	if (func_code != 0x10) {
-		printf("Error: unsupported function code 0x%02X\r\n", func_code);
+		printf("[Modbus] Error: unsupported function code 0x%02X\r\n", func_code);
 		// Reply with Modbus Exception 0x01 (Illegal Function) and abort processing
 		modbus_send_exception(tpcb, rx_buf, 0x01);
 		return ERR_OK;
@@ -295,7 +295,7 @@ static err_t modbus_recv(void *arg, struct tcp_pcb *tpcb, struct pbuf *p, err_t 
 	// Validate Modbus 0x10 rules: quantity must be 1..123 (Modbus spec limit), byte_count must equal 2 * quantity,
 	// and the actual received TCP payload length must contain all promised data bytes (13 header bytes + byte_count)
 	if (reg_count < 1 || reg_count > 123 || byte_count != (reg_count * 2) || len < (13 + byte_count)) {
-		printf("Error: invalid data value\r\n");
+		printf("[Modbus] Error: invalid data value\r\n");
 		// Reply with Modbus Exception 0x03 (Illegal Data Value) before accessing register data
 		modbus_send_exception(tpcb, rx_buf, 0x03);
 		return ERR_OK;
@@ -303,7 +303,7 @@ static err_t modbus_recv(void *arg, struct tcp_pcb *tpcb, struct pbuf *p, err_t 
 
 	// For Function Code 0x10, mbap_len must always equal 7 + byte_count (Unit ID + FC + Start Addr + Quantity + Byte Count + data)
 	if (mbap_len != (uint16_t)(7 + byte_count)) {
-		printf("Error: MBAP length mismatch with byte_count\r\n");
+		printf("[Modbus] Error: MBAP length mismatch with byte_count\r\n");
 		modbus_send_exception(tpcb, rx_buf, 0x03);
 		return ERR_OK;
 	}
@@ -311,7 +311,7 @@ static err_t modbus_recv(void *arg, struct tcp_pcb *tpcb, struct pbuf *p, err_t 
 	// Verify that the requested address range falls strictly within the defined register map (1 to 208)
 	// Cast start_addr to uint32_t to prevent 16-bit integer overflow when computing the ending register address
 	if (start_addr < 1 || ((uint32_t)start_addr + reg_count - 1) > 208) {
-		printf("Error: invalid address (start=%u, count=%u)\r\n", start_addr, reg_count);
+		printf("[Modbus] Error: invalid address (start=%u, count=%u)\r\n", start_addr, reg_count);
 		// Reply with Modbus Exception 0x02 (Illegal Data Address) before writing out of bounds
 		modbus_send_exception(tpcb, rx_buf, 0x02);
 		return ERR_OK;
@@ -322,7 +322,7 @@ static err_t modbus_recv(void *arg, struct tcp_pcb *tpcb, struct pbuf *p, err_t 
 		// Combine high byte (13 + i*2) and low byte (14 + i*2) into a 16-bit value and store at the target register index
 		modbus_regs[start_addr + i] = ((uint16_t)rx_buf[13 + i * 2] << 8) | rx_buf[14 + i * 2];
 		// Print stored register value for debugging
-		printf("Reg[%u] = %u\r\n", start_addr + i, modbus_regs[start_addr + i]);
+		printf("[Modbus] Reg[%u] = %u\r\n", start_addr + i, modbus_regs[start_addr + i]);
 	}
 
 	// Execute the LCD/FS actions corresponding to the updated registers
@@ -370,10 +370,10 @@ static err_t modbus_recv(void *arg, struct tcp_pcb *tpcb, struct pbuf *p, err_t 
 static err_t modbus_accept(void *arg, struct tcp_pcb *tpcb, err_t err) {
 	// Verify that the new client connection was established without errors
 	if (err != ERR_OK || tpcb == NULL) {
-		printf("Error: failed to accept incoming connection (err=%d)\r\n", (int)err);
+		printf("[Modbus] Error: failed to accept incoming connection (err=%d)\r\n", (int)err);
 		return ERR_VAL;
 	} else {
-		printf("Info: new client connected\r\n");
+		printf("[Modbus] Info: new client connected\r\n");
 
 		// Register the receive callback for this client connection
 		tcp_recv(tpcb, modbus_recv);
@@ -406,7 +406,7 @@ void modbus_server_init(void) {
 		err = tcp_bind(connection, IP_ADDR_ANY, 502);
 
 		if (err != ERR_OK) {
-			printf("Error: port 502 is not free (err=%d)\r\n", (int)err);
+			printf("[Modbus] Error: port 502 is not free (err=%d)\r\n", (int)err);
 			tcp_close(connection);
 			return;
 		}
@@ -420,10 +420,10 @@ void modbus_server_init(void) {
 			printf("Info: Modbus TCP server started on port 502\r\n");
 		} else {
 			// Print an error message if tcp_listen could not allocate a listening PCB
-			printf("Error: memory is full (tcp_listen failed)\r\n");
+			printf("[Modbus] Error: memory is full (tcp_listen failed)\r\n");
 		}
 	} else {
 		// Print an error message if tcp_new could not allocate a PCB
-		printf("Error: memory is full (tcp_new failed)\r\n");
+		printf("[Modbus] Error: memory is full (tcp_new failed)\r\n");
 	}
 }
