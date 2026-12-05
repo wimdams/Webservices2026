@@ -8,6 +8,6 @@
 #ifndef INC_MODBUS_H_
 #define INC_MODBUS_H_
 
-	void enable_modbus_server(void);
+	void modbus_server_init(void);
 
 #endif /* INC_MODBUS_H_ */
