@@ -20,6 +20,15 @@ pub struct Edge {
     pub b: u32,
 }
 
+struct Projection {
+    xx: f32,
+    xz: f32,
+
+    yx: f32,
+    yy: f32,
+    yz: f32,
+}
+
 pub struct Bliss<'a> {
     data: &'a [u8],
     vertex_count: usize,
@@ -32,6 +41,7 @@ pub enum BlissError {
     InvalidVertex,
     InvalidEdge,
     DuplicateEdge,
+    UnsortedEdges,
 }
 
 fn read_u32(data: &[u8], offset: usize) -> Option<u32> {
@@ -41,6 +51,34 @@ fn read_u32(data: &[u8], offset: usize) -> Option<u32> {
 
 fn read_f32(data: &[u8], offset: usize) -> Option<f32> {
     Some(f32::from_bits(read_u32(data, offset)?))
+}
+
+impl Projection {
+    fn new(angle: f32) -> Self {
+        let sin = libm::sinf(angle);
+        let cos = libm::cosf(angle);
+
+        const SX: f32 = 0.65 * 119.5;
+        const SY: f32 = 0.65 * 135.5;
+
+        Self {
+            xx: cos * SX,
+            xz: sin * SX,
+
+            yx: -sin * SIN_ELEV * SY,
+            yy: -COS_ELEV * SY,
+            yz: cos * SIN_ELEV * SY,
+        }
+    }
+
+    #[inline]
+    fn project(&self, v: Vertex) -> (u16, u16) {
+        let x = 119.5 + v.x * self.xx + v.z * self.xz;
+
+        let y = 135.5 + v.x * self.yx + v.y * self.yy + v.z * self.yz;
+
+        (x.clamp(0.0, 238.0) as u16, y.clamp(0.0, 271.0) as u16)
+    }
 }
 
 impl<'a> Bliss<'a> {
@@ -84,6 +122,8 @@ impl<'a> Bliss<'a> {
             }
         }
 
+        let mut previous: Option<(u32, u32)> = None;
+
         for i in 0..edge_count {
             let e = model.edge(i).ok_or(BlissError::InvalidEdge)?;
 
@@ -91,12 +131,19 @@ impl<'a> Bliss<'a> {
                 return Err(BlissError::InvalidEdge);
             }
 
-            for j in 0..i {
-                let previous = model.edge(j).ok_or(BlissError::InvalidEdge)?;
-                if e.a == previous.a && e.b == previous.b {
+            let current = (e.a, e.b);
+
+            if let Some(prev) = previous {
+                if current == prev {
                     return Err(BlissError::DuplicateEdge);
                 }
+
+                if current < prev {
+                    return Err(BlissError::UnsortedEdges);
+                }
             }
+
+            previous = Some(current);
         }
 
         Ok(model)
@@ -138,21 +185,6 @@ impl<'a> Bliss<'a> {
     }
 }
 
-fn project(vertex: Vertex, sin_angle: f32, cos_angle: f32) -> (usize, usize) {
-    let x = vertex.x * cos_angle + vertex.z * sin_angle;
-    let z = -vertex.x * sin_angle + vertex.z * cos_angle;
-    let y = vertex.y;
-
-    let projected_y = y * COS_ELEV - z * SIN_ELEV;
-
-    let scale = 0.65;
-
-    let sx = 119.5 + x * scale * 119.5;
-    let sy = 135.5 - projected_y * scale * 135.5;
-
-    (sx.clamp(0.0, 238.0) as usize, sy.clamp(0.0, 271.0) as usize)
-}
-
 const MAX_VERTICES: usize = 2048;
 
 pub fn render(fb: &mut Framebuffer, model: &Bliss, angle: f32, color: u16) {
@@ -160,16 +192,13 @@ pub fn render(fb: &mut Framebuffer, model: &Bliss, angle: f32, color: u16) {
         return;
     }
 
-    let sin_angle = libm::sinf(angle);
-    let cos_angle = libm::cosf(angle);
+    let projection = Projection::new(angle);
 
     let mut projected = [(0u16, 0u16); MAX_VERTICES];
 
-    for i in 0..model.vertex_count {
+    for (i, dst) in projected.iter_mut().take(model.vertex_count).enumerate() {
         if let Some(vertex) = model.vertex(i) {
-            let (x, y) = project(vertex, sin_angle, cos_angle);
-
-            projected[i] = (x as u16, y as u16);
+            *dst = projection.project(vertex);
         }
     }
 
