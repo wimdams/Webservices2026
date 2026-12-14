@@ -24,6 +24,11 @@
 /* USER CODE BEGIN Includes */
 #include "modbus.h"
 
+//write-function includes
+#include <errno.h>
+#include <sys/stat.h>
+#include <sys/times.h>
+#include <sys/unistd.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
