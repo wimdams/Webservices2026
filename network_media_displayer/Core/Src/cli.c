@@ -152,13 +152,45 @@ static bool cli_process_command(struct tcp_pcb *client, char *command){
 		LCD_txt_set_color(textColor);
 	}/*
 	else if (strcmp(command, "listImages") == 0){
-		fs_search_files(*.png);
+		file_ID* list = fs_search_files(*.png);
+
+		if (list[0] == NULL) {
+        	cli_send_str(client, "Geen bestanden met die extensie\r\n");
+        	free(list);
+        	return;
+    	}
+
+    	for (size_t i = 0; list[i] != NULL; i++) {
+        	const char* name = fs_get_filename(list[i]);
+        	if (name != NULL) {
+            	cli_send_str(client, name);
+            	cli_send_str(client, "\r\n");
+        	}
+    	}
+
+    	free(list);
 	}
 	else if (strcmp(command, "listAudio") == 0) {
-		fs_search_files(*.mp3);
+		file_ID* list = fs_search_files(*.mp3);
+
+		if (list[0] == NULL) {
+        	cli_send_str(client, "Geen bestanden met die extensie\r\n");
+        	free(list);
+        	return;
+    	}
+
+    	for (size_t i = 0; list[i] != NULL; i++) {
+        	const char* name = fs_get_filename(list[i]);
+        	if (name != NULL) {
+            	cli_send_str(client, name);
+            	cli_send_str(client, "\r\n");
+        	}
+    	}
+
+    	free(list);
 	}
 	else if (strcmp(command, "setImage") == 0){
-		LCD_img_display(arg);
+		LCD_img_display_raw(arg, LCD_WIDTH, LCD_HEIGHT);
 	}
 	else if (strcmp(command, "playAudio") == 0){
 
