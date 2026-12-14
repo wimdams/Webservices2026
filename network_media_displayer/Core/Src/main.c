@@ -22,9 +22,13 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "stm32746g_discovery_qspi.h"
+#include "filesystem.h"
+#include "fs.h"
+#include "lcd.h"
+#include "lcd_bl.h"
+#include "sdram.h"
 #include "modbus.h"
-
-//write-function includes
 #include <errno.h>
 #include <sys/stat.h>
 #include <sys/times.h>
@@ -76,32 +80,15 @@ static void MX_QUADSPI_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-
-
 int _write(int file, char *ptr, int len) {
-    HAL_StatusTypeDef xStatus;
-    switch (file) {
-    case STDOUT_FILENO: /*stdout*/
-        xStatus = HAL_UART_Transmit(&huart1, (uint8_t*)ptr, len, HAL_MAX_DELAY);
-        if (xStatus != HAL_OK) {
-            errno = EIO;
-            return -1;
-        }
-        break;
-    case STDERR_FILENO: /* stderr */
-        xStatus = HAL_UART_Transmit(&huart1, (uint8_t*)ptr, len, HAL_MAX_DELAY);
-        if (xStatus != HAL_OK) {
-            errno = EIO;
-            return -1;
-        }
-        break;
-    default:
-        errno = EBADF;
-        return -1;
-    }
+	for(int i = 0; i < len; i++){
+		if(ptr[i]=='\n'){
+			HAL_UART_Transmit(&huart1, (uint8_t*)"\r", 1, HAL_MAX_DELAY);
+		}
+		HAL_UART_Transmit(&huart1, (uint8_t*)&ptr[i], 1, HAL_MAX_DELAY);
+	}
     return len;
 }
-
 /* USER CODE END 0 */
 
 /**
@@ -112,6 +99,7 @@ int main(void)
 {
 
   /* USER CODE BEGIN 1 */
+  SCB_EnableICache();
 
   /* USER CODE END 1 */
 
@@ -140,8 +128,31 @@ int main(void)
   MX_LWIP_Init();
   MX_QUADSPI_Init();
   /* USER CODE BEGIN 2 */
-  enable_modbus_server();
+  /*QSPI & FILESYSTEM INIT*/
+  BSP_QSPI_Init();
+  BSP_QSPI_MemoryMappedMode();
+  WRITE_REG(QUADSPI->LPTR, 0xFFF);
+  int amount = fs_init((uint8_t*)0x90000000, fs_image_size); 
+  printf("[DEBUG]: there are %d files inside of the filesystem.\n", amount);
+  printf("[info]: checking metadata\n");
+  file_ID *query = fs_search_files("metadata");
+  if(query[0] == NULL){
+		printf("[ERROR]: Filesystem does not contain metadata file.\n");
+		while(1);
+  }
+  printf("metadata: %.*s\n", (int)query[0]->file_size, (char*)query[0]->file_startaddr);
+  if (SDRAM_Startup() != HAL_OK) {
+      Error_Handler();
+  }
 
+  __HAL_LTDC_ENABLE(&hltdc);
+
+  LCD_BL_Enable();
+  modbus_server_init();
+
+  LCD_init();
+
+  uint32_t last_tick = HAL_GetTick();
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -152,6 +163,16 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+
+    MX_LWIP_Process();
+
+    uint32_t now = HAL_GetTick();
+    uint32_t elapsed = now - last_tick;
+
+    if (elapsed >= 10) {
+        last_tick = now;
+        LCD_media_tick(elapsed);
+    }
   }
   /* USER CODE END 3 */
 }
@@ -229,10 +250,10 @@ static void MX_DMA2D_Init(void)
   /* USER CODE END DMA2D_Init 1 */
   hdma2d.Instance = DMA2D;
   hdma2d.Init.Mode = DMA2D_M2M;
-  hdma2d.Init.ColorMode = DMA2D_OUTPUT_ARGB8888;
+  hdma2d.Init.ColorMode = DMA2D_OUTPUT_RGB565;
   hdma2d.Init.OutputOffset = 0;
   hdma2d.LayerCfg[1].InputOffset = 0;
-  hdma2d.LayerCfg[1].InputColorMode = DMA2D_INPUT_ARGB8888;
+  hdma2d.LayerCfg[1].InputColorMode = DMA2D_INPUT_RGB565;
   hdma2d.LayerCfg[1].AlphaMode = DMA2D_NO_MODIF_ALPHA;
   hdma2d.LayerCfg[1].InputAlpha = 0;
   if (HAL_DMA2D_Init(&hdma2d) != HAL_OK)
@@ -291,7 +312,7 @@ static void MX_LTDC_Init(void)
   pLayerCfg.WindowX1 = 480;
   pLayerCfg.WindowY0 = 0;
   pLayerCfg.WindowY1 = 272;
-  pLayerCfg.PixelFormat = LTDC_PIXEL_FORMAT_ARGB1555;
+  pLayerCfg.PixelFormat = LTDC_PIXEL_FORMAT_RGB565;
   pLayerCfg.Alpha = 255;
   pLayerCfg.Alpha0 = 0;
   pLayerCfg.BlendingFactor1 = LTDC_BLENDING_FACTOR1_PAxCA;
@@ -310,7 +331,7 @@ static void MX_LTDC_Init(void)
   pLayerCfg1.WindowX1 = 480;
   pLayerCfg1.WindowY0 = 0;
   pLayerCfg1.WindowY1 = 272;
-  pLayerCfg1.PixelFormat = LTDC_PIXEL_FORMAT_ARGB1555;
+  pLayerCfg1.PixelFormat = LTDC_PIXEL_FORMAT_RGB565;
   pLayerCfg1.Alpha = 255;
   pLayerCfg1.Alpha0 = 0;
   pLayerCfg1.BlendingFactor1 = LTDC_BLENDING_FACTOR1_PAxCA;
@@ -326,6 +347,20 @@ static void MX_LTDC_Init(void)
     Error_Handler();
   }
   /* USER CODE BEGIN LTDC_Init 2 */
+
+  if (HAL_LTDC_SetAddress(&hltdc, LCD_FB0_ADDR, 0) != HAL_OK) {
+      Error_Handler();
+  }
+
+  if (HAL_LTDC_SetAddress(&hltdc, LCD_FB1_ADDR, 1) != HAL_OK) {
+      Error_Handler();
+  }
+
+  if (HAL_LTDC_SetAlpha(&hltdc, 0, 1) != HAL_OK) {
+      Error_Handler();
+  }
+
+  __HAL_LTDC_DISABLE(&hltdc);
 
   /* USER CODE END LTDC_Init 2 */
 
@@ -424,19 +459,19 @@ static void MX_FMC_Init(void)
   hsdram1.Init.RowBitsNumber = FMC_SDRAM_ROW_BITS_NUM_12;
   hsdram1.Init.MemoryDataWidth = FMC_SDRAM_MEM_BUS_WIDTH_16;
   hsdram1.Init.InternalBankNumber = FMC_SDRAM_INTERN_BANKS_NUM_4;
-  hsdram1.Init.CASLatency = FMC_SDRAM_CAS_LATENCY_1;
+  hsdram1.Init.CASLatency = FMC_SDRAM_CAS_LATENCY_3;
   hsdram1.Init.WriteProtection = FMC_SDRAM_WRITE_PROTECTION_DISABLE;
-  hsdram1.Init.SDClockPeriod = FMC_SDRAM_CLOCK_DISABLE;
-  hsdram1.Init.ReadBurst = FMC_SDRAM_RBURST_DISABLE;
-  hsdram1.Init.ReadPipeDelay = FMC_SDRAM_RPIPE_DELAY_0;
+  hsdram1.Init.SDClockPeriod = FMC_SDRAM_CLOCK_PERIOD_2;
+  hsdram1.Init.ReadBurst = FMC_SDRAM_RBURST_ENABLE;
+  hsdram1.Init.ReadPipeDelay = FMC_SDRAM_RPIPE_DELAY_1;
   /* SdramTiming */
-  SdramTiming.LoadToActiveDelay = 16;
-  SdramTiming.ExitSelfRefreshDelay = 16;
-  SdramTiming.SelfRefreshTime = 16;
-  SdramTiming.RowCycleDelay = 16;
-  SdramTiming.WriteRecoveryTime = 16;
-  SdramTiming.RPDelay = 16;
-  SdramTiming.RCDDelay = 16;
+  SdramTiming.LoadToActiveDelay = 2;
+  SdramTiming.ExitSelfRefreshDelay = 7;
+  SdramTiming.SelfRefreshTime = 4;
+  SdramTiming.RowCycleDelay = 7;
+  SdramTiming.WriteRecoveryTime = 3;
+  SdramTiming.RPDelay = 2;
+  SdramTiming.RCDDelay = 2;
 
   if (HAL_SDRAM_Init(&hsdram1, &SdramTiming) != HAL_OK)
   {
