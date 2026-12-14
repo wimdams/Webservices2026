@@ -79,26 +79,12 @@ static void MX_QUADSPI_Init(void);
 
 
 int _write(int file, char *ptr, int len) {
-    HAL_StatusTypeDef xStatus;
-    switch (file) {
-    case STDOUT_FILENO: /*stdout*/
-        xStatus = HAL_UART_Transmit(&huart1, (uint8_t*)ptr, len, HAL_MAX_DELAY);
-        if (xStatus != HAL_OK) {
-            errno = EIO;
-            return -1;
-        }
-        break;
-    case STDERR_FILENO: /* stderr */
-        xStatus = HAL_UART_Transmit(&huart1, (uint8_t*)ptr, len, HAL_MAX_DELAY);
-        if (xStatus != HAL_OK) {
-            errno = EIO;
-            return -1;
-        }
-        break;
-    default:
-        errno = EBADF;
-        return -1;
-    }
+	for(int i = 0; i < len; i++){
+		if(ptr[i]=='\n'){
+			HAL_UART_Transmit(&huart1, (uint8_t*)"\r", 1, HAL_MAX_DELAY);
+		}
+		HAL_UART_Transmit(&huart1, (uint8_t*)&ptr[i], 1, HAL_MAX_DELAY);
+	}
     return len;
 }
 
@@ -140,7 +126,7 @@ int main(void)
   MX_LWIP_Init();
   MX_QUADSPI_Init();
   /* USER CODE BEGIN 2 */
-  enable_modbus_server();
+  modbus_server_init();
 
   /* USER CODE END 2 */
 
