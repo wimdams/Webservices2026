@@ -3,6 +3,11 @@
 **/Release/
 **/build/
 **/.cache/
+
+# Generated media files
+*.bliss
+*.smiile
+
 # Eclipse workspace metadata
 .metadata/
 **/.metadata/

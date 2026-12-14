@@ -16,8 +16,8 @@ The format is:
   - Version: u8
   - Flags: u8
   - Lookup table length: u16 (0 when no LUT)
-  - Height of the image: u32
   - Width of the image: u32
+  - Height of the image: u32
   - Frame count: u32
 - Body:
   - (Optional) Lookup table:
@@ -57,6 +57,24 @@ Coordinates are represented by f32 values in the inclusive range [-1.0, 1.0]. Na
 
 Indices are zero-based.
 
+Edges must be stored in strictly increasing lexicographic
+order according to their (a, b) indices.
+
+For any two consecutive edges e[i] and e[i + 1]:
+
+    e[i].a < e[i + 1].a
+
+or:
+
+    e[i].a == e[i + 1].a
+    && e[i].b < e[i + 1].b
+
+Each edge must satisfy:
+
+    0 <= a < b < vertex_count
+
+Duplicate edges are invalid.
+
 Self-referencing edges are invalid. Duplicate edges are invalid. Edge direction does not matter.
 ```
 0 <= a < vertex_count
@@ -78,14 +96,14 @@ TODO
 ### Functions
 
 ```C
-lcd_err_t LCD_img_display(char* filename);
+lcd_err_t LCD_init();
 ```
-Displays the image with the specified file name.
+Initializes the screen.
 
 ```C
-lcd_err_t LCD_img_display_raw(uint16_t* data, uint16_t height, uint16_t width);
+lcd_err_t LCD_img_display_raw(const uint16_t* data, uint16_t width, uint16_t height);
 ```
-Displays the image from raw data.
+Displays the image from raw data. A null pointer removes current image.
 
 ```C
 lcd_err_t LCD_txt_display(char* text);
@@ -110,7 +128,28 @@ Displays an animation of the smiile format withe a given file name.
 ```C
 lcd_err_t LCD_bliss_display(char* filename);
 ```
-displays a 3d object of the bliss format with a given file name.
+Displays a 3d object of the bliss format with a given file name.
+
+```C
+lcd_err_t LCD_bliss_display_raw(
+    const uint8_t *data,
+    uint32_t len
+);
+```
+Displays raw bliss model.
+
+```C
+lcd_err_t LCD_smiile_display_raw(
+    const uint8_t *data,
+    uint32_t len
+);
+```
+Displays raw smiile image.
+
+```C
+lcd_err_t LCD_media_tick(uint32_t elapsed_ms);
+```
+Tick for animations(both smiile and bliss).
 
 ## Filesystem
 
