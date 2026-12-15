@@ -192,7 +192,7 @@ static bool cli_process_command(struct tcp_pcb *client, char *command){
 		free(list);
 	} else if (strcmp(command, "setImage") == 0){
 	    const char *ext = strrchr(arg, '.');
-	    if (ext != NULL && (strcmp(ext, ".smiile") == 0 || strcmp(ext, ".bliss") == 0)) {
+	    if (ext != NULL && (strcmp(ext, ".smiile") == 0 || strcmp(ext, ".bliss") == 0)) {			//Any file but smiile and bliss
 	        cli_send_str(client, "Use setImageSmiile or setImageBliss for this file type\r\n");
 	        return false;
 	    }
