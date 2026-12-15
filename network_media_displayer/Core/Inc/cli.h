@@ -2,7 +2,7 @@
  * cli.h
  *
  *  Created on: Nov 19, 2026
- *      Author: Admin User
+ *      Author: ThibauV
  */
 
 #ifndef CLI_H_

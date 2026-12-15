@@ -132,7 +132,7 @@ int main(void)
   MX_LWIP_Init();
   MX_QUADSPI_Init();
   /* USER CODE BEGIN 2 */
-  cli_init();
+
   /*QSPI & FILESYSTEM INIT*/
   BSP_QSPI_Init();
   BSP_QSPI_MemoryMappedMode();
@@ -163,6 +163,8 @@ int main(void)
   LCD_txt_display("Hello world");
 
   modbus_server_init();
+
+  cli_init();
 
   uint32_t last_tick = HAL_GetTick();
   /* USER CODE END 2 */
