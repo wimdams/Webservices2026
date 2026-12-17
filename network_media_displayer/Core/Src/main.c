@@ -138,20 +138,16 @@ int main(void)
   BSP_QSPI_Init();
   BSP_QSPI_MemoryMappedMode();
   WRITE_REG(QUADSPI->LPTR, 0xFFF);
-  int amount = fs_init((uint8_t *)0x90000000, fs_image_size);
+  int amount = fs_init((uint8_t*)0x90000000, fs_image_size);
   printf("[DEBUG]: there are %d files inside of the filesystem.\n", amount);
   printf("[info]: checking metadata\n");
   file_ID *query = fs_search_files("metadata");
-  if (query[0] == NULL)
-  {
+  if (query[0] == NULL){
     printf("[ERROR]: Filesystem does not contain metadata file.\n");
-    while (1)
-      ;
+    while (1);
   }
   printf("metadata: %.*s\n", (int)query[0]->file_size, (char *)query[0]->file_startaddr);
-
-  if (SDRAM_Startup() != HAL_OK)
-  {
+  if (SDRAM_Startup() != HAL_OK){
     Error_Handler();
   }
 
