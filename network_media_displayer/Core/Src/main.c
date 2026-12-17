@@ -22,6 +22,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "udp_discovery.h"
 #include "stm32746g_discovery_qspi.h"
 #include "filesystem.h"
 #include "fs.h"
@@ -132,7 +133,7 @@ int main(void)
   MX_LWIP_Init();
   MX_QUADSPI_Init();
   /* USER CODE BEGIN 2 */
-
+  UDP_Discovery_Init("Simon", "Vandevelde");
   /*QSPI & FILESYSTEM INIT*/
   BSP_QSPI_Init();
   BSP_QSPI_MemoryMappedMode();
