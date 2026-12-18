@@ -1,8 +1,18 @@
 /*
  * modbus.c
  *
- *  Created on: Nov 18, 2026
- *      Author: larsv
+ * Author: Lars Vanden Broeck
+ *
+ * Modbus TCP server for the Network Media Displayer project.
+ * The server receives requests using function code 0x10 to write
+ * multiple registers.
+ *
+ * The registers are used to set the background color, text color,
+ * image and text. The LCD API and filesystem API are used to
+ * perform these actions.
+ *
+ * The audio number can be received, but audio playback is not
+ * implemented because the audio API is not available.
  */
 
 // Custom header file for initializing the Modbus server
