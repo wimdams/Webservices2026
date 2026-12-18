@@ -1,8 +1,9 @@
 /*
  * modbus.h
  *
- *  Created on: Nov 18, 2026
- *      Author: larsv
+ * Author: Lars Vanden Broeck
+ *
+ * Header file for the Modbus TCP server.
  */
 
 #ifndef INC_MODBUS_H_
